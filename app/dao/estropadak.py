@@ -3,6 +3,7 @@ import logging
 from ibm_cloud_sdk_core import ApiException
 
 from app.common.errors import NotFoundError
+from app.models.estropada_type import EstropadaTypeEnum
 
 from .db_connection import get_db_connection
 from ..models.estropadak import Estropada, EstropadakList
@@ -78,8 +79,7 @@ def get_estropadak_by_league_year(league=None, year=None, page=0, count=PAGE_SIZ
             res = estropadak.get_result()
             for row in res['rows']:
                 estropada = Estropada(**row['doc'])
-                if estropada.liga == 'euskotren':
-                    estropada.liga = estropada.liga.upper()
+                estropada.liga = EstropadaTypeEnum(estropada.liga.upper())
                 result.append(estropada)
 
         return {
