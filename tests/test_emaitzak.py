@@ -4,7 +4,7 @@ import json
 from fastapi.testclient import TestClient
 
 from app.config import config
-from app.dao.db_connection import get_db_connection
+from app.dao.db_connection import CouchDBError, get_db_connection
 from app.main import api as app
 
 client = TestClient(app)
@@ -20,11 +20,9 @@ def clean_up():
     with get_db_connection() as database:
         for doc_id in docs:
             try:
-                res = database.get_document(config["DBNAME"], doc_id)
-                if res.status_code == 200:
-                    doc = res.get_result()
-                    database.delete_document(config["DBNAME"], doc_id, rev=doc["_rev"])
-            except Exception:
+                doc = database.get(doc_id)
+                database.delete(doc_id, rev=doc["_rev"])
+            except CouchDBError:
                 pass
 
 def test_emaitzak_by_id():

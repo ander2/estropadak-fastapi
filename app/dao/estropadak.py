@@ -1,13 +1,11 @@
 import logging
 
-from ibm_cloud_sdk_core import ApiException
-
 from app.common.errors import NotFoundError
 from app.models.estropada_type import EstropadaTypeEnum
 
-from .db_connection import get_db_connection
+from .db_connection import CouchDBError, get_db_connection
 from ..models.estropadak import Estropada, EstropadakList
-from app.config import DEFAULT_LOGGER, PAGE_SIZE, config
+from app.config import DEFAULT_LOGGER, PAGE_SIZE
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
@@ -15,12 +13,11 @@ logger = logging.getLogger(DEFAULT_LOGGER)
 def get_estropada_by_id(id) -> Estropada:
     with get_db_connection() as database:
         try:
-            res = database.get_document(config["DBNAME"], id)
-            estropada = res.get_result()
+            estropada = database.get(id)
             estropada['data'] = estropada['data'].replace(' ', 'T')
             if estropada['liga'] == 'euskotren':
                 estropada['liga'] = estropada['liga'].upper()
-        except ApiException:
+        except CouchDBError:
             msg = f"Estropada document with id {id} not found"
             logging.info(msg)
             raise NotFoundError(msg)
@@ -49,15 +46,13 @@ def get_estropadak_by_league_year(league=None, year=None, page=0, count=PAGE_SIZ
 
     with get_db_connection() as database:
         logger.debug(f"Querying DB {start}-{end}")
-        response = database.post_view(
-            config["DBNAME"],
+        res = database.view(
             "estropadak",
             "all",
             start_key=start,
             end_key=end,
             reduce=True,
         )
-        res = response.get_result()
         rows = res['rows']
         logger.debug(rows)
         result = []
@@ -66,8 +61,7 @@ def get_estropadak_by_league_year(league=None, year=None, page=0, count=PAGE_SIZ
         else:
             doc_count = 0
         if doc_count > 0:
-            estropadak = database.post_view(
-                config["DBNAME"],
+            res = database.view(
                 "estropadak",
                 "all",
                 start_key=start,
@@ -76,7 +70,6 @@ def get_estropadak_by_league_year(league=None, year=None, page=0, count=PAGE_SIZ
                 reduce=False,
                 skip=count * page,
                 limit=count)
-            res = estropadak.get_result()
             for row in res['rows']:
                 estropada = Estropada(**row['doc'])
                 estropada.liga = EstropadaTypeEnum(estropada.liga.upper())
@@ -94,14 +87,12 @@ def get_estropadak_by_year(year, page=0, count=20) -> EstropadakList:
     result = []
     with get_db_connection() as database:
         try:
-            _count = database.post_view(
-                config["DBNAME"],
+            res = database.view(
                 "estropadak",
                 "by_year",
                 start_key=start,
                 end_key=end,
                 reduce=True)
-            res = _count.get_result()
             rows = res.get('rows', [{'value': 0}])
             if len(rows) > 0:
                 doc_count = rows[0]['value']
@@ -109,8 +100,7 @@ def get_estropadak_by_year(year, page=0, count=20) -> EstropadakList:
                 doc_count = 0
                 result = []
             if doc_count > 0:
-                estropadak = database.post_view(
-                    config["DBNAME"],
+                res = database.view(
                     "estropadak",
                     "by_year",
                     start_key=start,
@@ -119,7 +109,6 @@ def get_estropadak_by_year(year, page=0, count=20) -> EstropadakList:
                     reduce=False,
                     skip=count*page,
                     limit=count)
-                res = estropadak.get_result()
                 for row in res['rows']:
                     estropada = Estropada(**row['doc'])
                     if estropada.liga == 'euskotren':
@@ -149,17 +138,14 @@ def insert_estropada_into_db(estropada: Estropada) -> Estropada:
         _estropada = estropada.model_dump(by_alias=True, exclude=('rev',))
         _estropada["data"] = _estropada["data"].isoformat()
         _estropada["type"] = "estropada"
-        res = database.post_document(config["DBNAME"], _estropada)
-        new_estropada_result = res.get_result()
-        res = database.get_document(config["DBNAME"], new_estropada_result["id"])
-        new_estropada = res.get_result()
+        new_estropada_result = database.post(_estropada)
+        new_estropada = database.get(new_estropada_result["id"])
         return Estropada(**new_estropada)
 
 
 def update_estropada_into_db(estropada_id: str, estropada: Estropada):
     with get_db_connection() as database:
-        res = database.get_document(config['DBNAME'], estropada_id)
-        doc = res.get_result()
+        doc = database.get(estropada_id)
         doc['izena'] = estropada.izena
         doc['data'] = estropada.data.isoformat()
         doc['liga'] = estropada.liga
@@ -177,15 +163,14 @@ def update_estropada_into_db(estropada_id: str, estropada: Estropada):
             doc['kategoriak'] = estropada.kategoriak
         if hasattr(estropada, 'urla'):
             doc['urla'] = estropada.urla
-        database.put_document(config["DBNAME"], estropada_id, doc)
+        database.put(estropada_id, doc)
 
 
 def delete_estropada_from_db(estropada_id) -> None:
     with get_db_connection() as database:
         try:
-            res = database.get_document(config["DBNAME"], estropada_id)
-            document = res.get_result()
+            document = database.get(estropada_id)
             if document:
-                database.delete_document(config["DBNAME"], estropada_id, rev=document["_rev"])
-        except ApiException:
+                database.delete(estropada_id, rev=document["_rev"])
+        except CouchDBError:
             logging.info(f"Deleting document with id {estropada_id} was not found")

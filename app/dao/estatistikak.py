@@ -1,9 +1,7 @@
 import logging
 
-from ibm_cloud_sdk_core import ApiException
-
-from .db_connection import get_db_connection
-from app.config import config, DEFAULT_LOGGER
+from .db_connection import CouchDBError, get_db_connection
+from app.config import DEFAULT_LOGGER
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
@@ -17,9 +15,8 @@ def get_sailkapena_by_league_year(league, year, category):
     with get_db_connection() as database:
         try:
             logging.info(f'Getting {key}')
-            res = database.get_document(config["DBNAME"], key)
-            doc = res.get_result()
-        except ApiException:
+            doc = database.get(key)
+        except CouchDBError:
             logger.info(f'Sailkapena document not found for id {key}')
             return None
         return doc
@@ -35,8 +32,7 @@ def get_sailkapenak_by_league(league):
     end = endkey
     with get_db_connection() as database:
         try:
-            res = database.post_view(
-                config["DBNAME"],
+            res = database.view(
                 "estropadak",
                 "rank",
                 start_key=start,
@@ -45,10 +41,10 @@ def get_sailkapenak_by_league(league):
                 reduce=False,
             )
             result = []
-            ranks = res.get_result()
+            ranks = res
             for rank in ranks['rows']:
                 result.append(rank['doc'])
             return result
-        except ApiException:
+        except CouchDBError:
             logger.info(f'Sailkapena document not found for id {key}')
             return {'error': 'Estropadak not found'}, 404

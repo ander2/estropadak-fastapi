@@ -1,11 +1,9 @@
 import logging
 
-from ibm_cloud_sdk_core import ApiException
-
 from app.common.errors import NotFoundError
 
-from .db_connection import get_db_connection
-from app.config import config, DEFAULT_LOGGER
+from .db_connection import CouchDBError, get_db_connection
+from app.config import DEFAULT_LOGGER
 
 
 logger = logging.getLogger(DEFAULT_LOGGER)
@@ -19,9 +17,8 @@ def get_sailkapena_by_league_year(league, year, category) -> dict:
         else:
             key = 'rank_{}_{}'.format(league.upper(), year)
         try:
-            res = database.get_document(config["DBNAME"], key)
-            doc = res.get_result()
-        except ApiException:
+            doc = database.get(key)
+        except CouchDBError:
             raise NotFoundError
         result = {
             'total': 1,
@@ -40,19 +37,16 @@ def get_sailkapena_by_league(league):
     with get_db_connection() as database:
         try:
             result = []
-            res = database.post_view(
-                config["DBNAME"],
+            ranks = database.view(
                 "estropadak",
                 "rank",
                 start_key=start,
                 end_key=end,
                 reduce=True,
             )
-            ranks = res.get_result()
             count = ranks.get('rows', [{'value': 0}])[0]['value']
             if count > 0:
-                res = database.post_view(
-                    config["DBNAME"],
+                ranks = database.view(
                     "estropadak",
                     "rank",
                     start_key=start,
@@ -60,7 +54,6 @@ def get_sailkapena_by_league(league):
                     include_docs=True,
                     reduce=False,
                 )
-                ranks = res.get_result()
                 for rank in ranks['rows']:
                     result.append(rank['doc'])
         except KeyError:
@@ -74,10 +67,9 @@ def get_sailkapena_by_league(league):
 def get_sailkapena_by_id(id: str) -> dict:
     with get_db_connection() as database:
         try:
-            res = database.get_document(config["DBNAME"], id)
-            doc = res.get_result()
+            doc = database.get(id)
             return doc
-        except ApiException:
+        except CouchDBError:
             raise NotFoundError(f"Sailkapena {id} not found")
 
 
@@ -95,8 +87,7 @@ def get_sailkapenak_by_teams(league: str, year: int, teams: list[str]) -> dict:
                 else:
                     end_key = [team, key[1] + '_']
                 logger.debug(f'>>{key} {end_key}')
-                res = database.post_view(
-                    config["DBNAME"],
+                sailkapenak_count = database.view(
                     "sailkapenak",
                     "by_team",
                     start_key=key,
@@ -104,11 +95,9 @@ def get_sailkapenak_by_teams(league: str, year: int, teams: list[str]) -> dict:
                     include_docs=False,
                     reduce=True,
                 )
-                sailkapenak_count = res.get_result()
                 if len(sailkapenak_count['rows']) > 0:
                     doc_count = doc_count + sailkapenak_count.get('rows', [{'value': 0}])[0]['value']
-                    res = database.post_view(
-                        config["DBNAME"],
+                    sailkapenak = database.view(
                         "sailkapenak",
                         "by_team",
                         start_key=key,
@@ -116,11 +105,9 @@ def get_sailkapenak_by_teams(league: str, year: int, teams: list[str]) -> dict:
                         include_docs=False,
                         reduce=False,
                     )
-                    sailkapenak = res.get_result()
                     for emaitza in sailkapenak['rows']:
                         parts = emaitza['id'].split('_')
-                        res = database.get_document(config["DBNAME"], emaitza['id'])
-                        doc = res.get_result()
+                        doc = database.get(emaitza['id'])
                         doc_ = {}
                         for name, stat in doc['stats'].items():
                             if name == team:
@@ -154,25 +141,22 @@ def get_sailkapenak_by_teams(league: str, year: int, teams: list[str]) -> dict:
 
 def insert_sailkapena_into_db(sailkapena):
     with get_db_connection() as database:
-        res = database.post_document(config["DBNAME"], sailkapena)
-        doc = res.get_result()
+        doc = database.post(sailkapena)
         return doc
 
 
 def update_sailkapena_into_db(sailkapena_id, sailkapena):
     with get_db_connection() as database:
-        res = database.get_document(config["DBNAME"], sailkapena_id)
-        doc = res.get_result()
+        doc = database.get(sailkapena_id)
         doc["stats"] = sailkapena["stats"]
-        database.put_document(config["DBNAME"], sailkapena_id, doc, rev=doc["_rev"])
+        database.put(sailkapena_id, doc, rev=doc["_rev"])
         return doc
 
 
 def delete_sailkapena_from_db(sailkapena_id):
     with get_db_connection() as database:
         try:
-            res = database.get_document(config["DBNAME"], sailkapena_id)
-            doc = res.get_result()
-            database.delete_document(config["DBNAME"], sailkapena_id, rev=doc["_rev"])
-        except ApiException:
+            doc = database.get(sailkapena_id)
+            database.delete(sailkapena_id, rev=doc["_rev"])
+        except CouchDBError:
             logger.info(f"Sailkapenak document with id {sailkapena_id} not found")

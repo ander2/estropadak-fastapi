@@ -1,10 +1,8 @@
 import textdistance
 import logging
 
-from ibm_cloud_sdk_core import ApiException
-
-from app.config import config, DEFAULT_LOGGER
-from .db_connection import get_db_connection
+from app.config import DEFAULT_LOGGER
+from .db_connection import CouchDBError, get_db_connection
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
@@ -15,14 +13,12 @@ def get_taldeak(league: str, year: str | None = None, category: str | None = Non
     taldeak = []
     with get_db_connection() as database:
         try:
-            res = database.get_document(config["DBNAME"], 'talde_izenak2')
-            all_teams = res.get_result()
+            all_teams = database.get('talde_izenak2')
             if year is not None:
                 key = f'rank_{league}_{year}'
                 if category:
                     key = f'rank_{league}_{year}_{category.lower()}'
-                res = database.get_document(config["DBNAME"], key)
-                resume= res.get_result()
+                resume = database.get(key)
                 for taldea in resume['stats'].keys():
                     try:
                         short = all_teams[taldea.title()].get('acronym')
@@ -41,15 +37,14 @@ def get_taldeak(league: str, year: str | None = None, category: str | None = Non
                     })
             else:
                 league = league.lower()
-                res = database.get_document(config["DBNAME"], f'taldeak_{league}')
-                resume =  res.get_result()
+                resume = database.get(f'taldeak_{league}')
                 for taldea in resume['taldeak']:
                     taldeak.append({
                         "name": taldea,
                         "alt_names": all_teams[taldea].get('alt_names'),
                         "short": all_teams[taldea].get('acronym')
                     })
-        except ApiException as e:
+        except CouchDBError as e:
             logger.error(f"Taldeak document for league {league}, year {year} and category {category} not found: {e}")
         return taldeak
 
@@ -58,8 +53,7 @@ def get_talde_izena(taldea: str) -> str:
     talde_izena = ''
     talde_izenak = {}
     with get_db_connection() as database:
-        res = database.get_document(config["DBNAME"], 'talde_izenak2')
-        talde_izenak2 = res.get_result()
+        talde_izenak2 = database.get('talde_izenak2')
         for k, v in talde_izenak2.items():
             if k.startswith('_'):
                 continue
