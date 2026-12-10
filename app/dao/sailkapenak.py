@@ -19,7 +19,7 @@ def get_sailkapena_by_league_year(league, year, category) -> dict:
         try:
             doc = database.get(key)
         except CouchDBError:
-            raise NotFoundError
+            raise NotFoundError(f"Sailkapena {key} not found")
         result = {
             'total': 1,
             'docs': [doc]
@@ -136,7 +136,7 @@ def get_sailkapenak_by_teams(league: str, year: int, teams: list[str]) -> dict:
                 'docs': result
             }
         except KeyError:
-            raise NotFoundError()
+            raise NotFoundError(f"Sailkapena for {teams} not found")
 
 
 def insert_sailkapena_into_db(sailkapena):
