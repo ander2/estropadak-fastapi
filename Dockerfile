@@ -1,4 +1,4 @@
-FROM python:3.13.1-slim
+FROM python:3.13.18-slim
 WORKDIR /code
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 COPY ./pyproject.toml /code/
