@@ -57,7 +57,7 @@ def get_points_per_race(league: str, year: int, category: str):
     estropadak_ = estropadak.get_estropadak_by_league_year(
         league,
         year)
-    estropadak_ = [estropada for estropada in estropadak_['docs'] if not estropada.izena.startswith('Play')]
+    estropadak_ = [estropada for estropada in estropadak_['docs'] if estropada.puntuagarria and not estropada.izena.startswith('Play')]
     if sailkapena:
         for taldea, stats in sailkapena['stats'].items():
             team_values = {
