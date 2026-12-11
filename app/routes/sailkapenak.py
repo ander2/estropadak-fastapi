@@ -4,9 +4,8 @@ from datetime import datetime
 from typing import Annotated
 
 from app.common.errors import NotFoundError
-from app.config import JWT_SECRET_KEY
-from fastapi import APIRouter, HTTPException, Security, status, Query
-from fastapi_jwt import JwtAuthorizationCredentials, JwtAccessBearer
+from app.common.auth import Credentials
+from fastapi import APIRouter, HTTPException, status, Query
 from app.models.estropadak import EstropadaTypeEnum
 from app.models.sailkapenak import Sailkapena, SailkapenakList
 from ..logic.sailkapenak import (
@@ -20,8 +19,6 @@ from ..dao.sailkapenak import (
     get_sailkapena_by_league_year,
     get_sailkapenak_by_teams,
 )
-
-access_security = JwtAccessBearer(secret_key=JWT_SECRET_KEY, auto_error=True)
 
 MIN_YEAR = 2003
 CURRENT_YEAR = datetime.now().year
@@ -83,7 +80,7 @@ async def get_sailkapena(sailkapena_id: str) -> Sailkapena:
 @router.put("/{sailkapena_id}", response_model=Sailkapena)
 async def put_sailkapena(sailkapena_id: str,
                          sailkapena: Sailkapena,
-                         credentials: JwtAuthorizationCredentials = Security(access_security),
+                         credentials: Credentials,
                          ) -> Sailkapena:
     try:
         _ = await get_sailkapena_logic(sailkapena_id)
@@ -95,7 +92,7 @@ async def put_sailkapena(sailkapena_id: str,
 @router.delete("/{sailkapena_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_sailkapena(
     sailkapena_id: str,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 ) -> None:
     await asyncio.to_thread(delete_sailkapena_from_db, sailkapena_id)
 
@@ -103,7 +100,7 @@ async def delete_sailkapena(
 @router.post("", response_model=Sailkapena, status_code=status.HTTP_201_CREATED)
 async def post_sailkapenak(
     sailkapena: Sailkapena,
-    credentials: JwtAuthorizationCredentials = Security(access_security)
+    credentials: Credentials,
 ):
     try:
         res = await create_sailkapena(sailkapena)

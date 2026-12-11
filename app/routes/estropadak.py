@@ -2,9 +2,9 @@ import asyncio
 import logging
 
 from app.common.errors import NotFoundError
-from app.config import PAGE_SIZE, JWT_SECRET_KEY
-from fastapi import APIRouter, HTTPException, Security, status
-from fastapi_jwt import JwtAuthorizationCredentials, JwtAccessBearer
+from app.common.auth import Credentials
+from app.config import PAGE_SIZE
+from fastapi import APIRouter, HTTPException, status
 
 from ..dao import estropadak
 from ..logic.estropadak import EstropadakLogic
@@ -12,8 +12,6 @@ from ..models.estropadak import Estropada, EstropadakList, EstropadaTypeEnum
 from app.config import DEFAULT_LOGGER
 
 logger = logging.getLogger(DEFAULT_LOGGER)
-
-access_security = JwtAccessBearer(secret_key=JWT_SECRET_KEY, auto_error=True)
 
 router = APIRouter(
     prefix="/estropadak",
@@ -47,7 +45,7 @@ async def get_estropadak(year: int | None = None,
 @router.post("", status_code=status.HTTP_201_CREATED, response_model_by_alias=False)
 async def post_estropada(
     estropada: Estropada,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 ) -> Estropada:
     data = estropada
     try:
@@ -75,7 +73,7 @@ async def get_estropada(doc_id: str) -> Estropada:
 async def put_estropada(
     doc_id: str,
     estropada: Estropada,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 ) -> dict:
     try:
         await EstropadakLogic.update_estropada(doc_id, estropada)
@@ -88,7 +86,7 @@ async def put_estropada(
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_estropada(
     doc_id: str,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 ) -> None:
     try:
         await EstropadakLogic.delete_estropada(doc_id)

@@ -30,6 +30,19 @@ if 'COUCHDB_PORT' in os.environ:
 
 
 JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', '')
+
+
+def check_required_settings() -> None:
+    """Raise if a setting the API cannot run safely without is empty."""
+    missing = []
+    if not JWT_SECRET_KEY:
+        missing.append('JWT_SECRET_KEY')
+    if not config['DBPASS']:
+        missing.append('DBPASS')
+    if missing:
+        raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
+
+
 MIN_YEAR = 2002
 CATEGORIES = ['IG', 'IN', 'PG', 'PN', 'JG', 'JN', 'SG', 'SN']
 PAGE_SIZE = 50

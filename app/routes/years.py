@@ -1,14 +1,11 @@
 import asyncio
-from fastapi import APIRouter, Security
-from fastapi_jwt import JwtAuthorizationCredentials, JwtAccessBearer
+from fastapi import APIRouter
 
-from app.config import JWT_SECRET_KEY
+from app.common.auth import Credentials
 from app.models.estropadak import EstropadaTypeEnum
 from app.models.years import Year, YearPutModel
 from app.dao import years
 
-
-access_security = JwtAccessBearer(secret_key=JWT_SECRET_KEY, auto_error=True)
 MIN_YEAR = 2003
 router = APIRouter(
     prefix="/years",
@@ -49,6 +46,6 @@ async def get_years(league: EstropadaTypeEnum):
 @router.put('/{league}')
 async def put_years(league: EstropadaTypeEnum,
               data: YearPutModel,
-              credentials: JwtAuthorizationCredentials = Security(access_security),
+              credentials: Credentials,
               ):
     await asyncio.to_thread(years.update_years_into_db, data.urteak, league.lower())

@@ -2,13 +2,14 @@ import http.client
 import json
 import logging
 import urllib
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi_jwt import JwtAccessBearer
-from app.config import config, JWT_SECRET_KEY, DEFAULT_LOGGER
+from app.common.auth import access_security
+from app.config import check_required_settings, config, DEFAULT_LOGGER
 from .models.login import Login
 from .routes.estatistikak import router as estatistikak_router
 from .routes.estropadak import router as estropadak_router
@@ -19,8 +20,14 @@ from .routes.years import router as year_router
 from .dao.years import get_active_year
 
 
-api = FastAPI(root_path='/api')
-access_security = JwtAccessBearer(secret_key=JWT_SECRET_KEY, auto_error=True)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Without a JWT secret anyone could forge tokens; refuse to start.
+    check_required_settings()
+    yield
+
+
+api = FastAPI(root_path='/api', lifespan=lifespan)
 logger = logging.getLogger(DEFAULT_LOGGER)
 
 api.include_router(estatistikak_router)

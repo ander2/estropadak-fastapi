@@ -4,15 +4,13 @@ import json
 
 from json.decoder import JSONDecodeError
 from app.common.errors import NotFoundError
-from app.config import PAGE_SIZE, JWT_SECRET_KEY
-from fastapi import APIRouter, HTTPException, Security, status
-from fastapi_jwt import JwtAuthorizationCredentials, JwtAccessBearer
+from app.common.auth import Credentials
+from app.config import PAGE_SIZE
+from fastapi import APIRouter, HTTPException, status
 
 from ..dao import emaitzak
 from ..logic.emaitzak import EmaitzakLogic
 from ..models.emaitzak import Emaitza, EmaitzakList
-
-access_security = JwtAccessBearer(secret_key=JWT_SECRET_KEY, auto_error=True)
 
 router = APIRouter(
     prefix="/emaitzak",
@@ -36,7 +34,7 @@ async def get_emaitzak(criteria: str = '', page: int = 0, count: int = PAGE_SIZE
 @router.post("", status_code=201)
 async def post_emaitza(
     emaitza: Emaitza,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 ) -> dict:
     doc_created = await EmaitzakLogic.create_emaitza(emaitza.model_dump())
     if doc_created:
@@ -48,7 +46,7 @@ async def post_emaitza(
 async def put_emaitza(
     emaitza_id: str,
     emaitza: Emaitza,
-    credentials: JwtAuthorizationCredentials = Security(access_security),
+    credentials: Credentials,
 )->dict:
     doc_updated = await EmaitzakLogic.update_emaitza(emaitza_id, emaitza)
     if doc_updated:
@@ -62,10 +60,13 @@ async def get_emaitza(emaitza_id: str) -> Emaitza:
         emaitza = await asyncio.to_thread(emaitzak.get_emaitza_by_id, emaitza_id)
         return emaitza
     except NotFoundError as e:
-        raise HTTPException(code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 @router.delete("/{emaitza_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete(emaitza_id: str):
+async def delete(
+    emaitza_id: str,
+    credentials: Credentials,
+):
     emaitza = await asyncio.to_thread(emaitzak.delete_emaitza_from_db, emaitza_id)
     if not emaitza:
-        raise HTTPException(code=status.HTTP_403_FORBIDDEN, detail="Cannot delete document")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot delete document")

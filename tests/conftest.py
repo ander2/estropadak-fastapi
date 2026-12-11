@@ -1,3 +1,8 @@
+import os
+
+# Sign test tokens with a known key; set before app.config is imported.
+os.environ.setdefault('JWT_SECRET_KEY', 'test-secret')
+
 import pytest
 
 
