@@ -7,6 +7,7 @@ from app.config import PAGE_SIZE
 from fastapi import APIRouter, HTTPException, status
 
 from ..dao import estropadak
+from ..dao.db_connection import CouchDBError
 from ..logic.estropadak import EstropadakLogic
 from ..models.estropadak import Estropada, EstropadakList, EstropadaTypeEnum
 from app.config import DEFAULT_LOGGER
@@ -36,6 +37,8 @@ async def get_estropadak(year: int | None = None,
     try:
         estropadak_ = await asyncio.to_thread(estropadak.get_estropadak, **kwargs)
         return estropadak_
+    except (CouchDBError, HTTPException):
+        raise
     except Exception as e:
         msg = "Error listing estropadak: %s"
         logger.exception(msg, e, exc_info=True)
@@ -55,6 +58,8 @@ async def post_estropada(
             return estropada_
         else:
             raise HTTPException(status.HTTP_406_NOT_ACCEPTABLE)
+    except (CouchDBError, HTTPException):
+        raise
     except Exception as e:
         logging.error("Error while creating an estropada", exc_info=1)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
@@ -78,6 +83,8 @@ async def put_estropada(
     try:
         await EstropadakLogic.update_estropada(doc_id, estropada)
         return {}
+    except (CouchDBError, HTTPException):
+        raise
     except Exception as e:
         logging.error("Error while updating estropada %s", doc_id, exc_info=1)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
@@ -90,6 +97,8 @@ async def delete_estropada(
 ) -> None:
     try:
         await EstropadakLogic.delete_estropada(doc_id)
+    except (CouchDBError, HTTPException):
+        raise
     except Exception:
         logging.error("Error while deleting estropada %s", doc_id, exc_info=1)
         raise HTTPException(status.HTTP_400_BAD_REQUEST)

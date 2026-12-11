@@ -20,6 +20,10 @@ class CouchDBError(Exception):
         super().__init__(f"{status_code} {error}: {reason}")
 
 
+class CouchDBNotFound(CouchDBError):
+    """Raised when CouchDB answers 404: the document, view or database does not exist."""
+
+
 class CouchDB:
     """Minimal client for one CouchDB database, over its HTTP API."""
 
@@ -45,7 +49,8 @@ class CouchDB:
                 body = response.json()
             except ValueError:
                 body = {}
-            raise CouchDBError(
+            error_class = CouchDBNotFound if response.status_code == 404 else CouchDBError
+            raise error_class(
                 response.status_code,
                 body.get('error', ''),
                 body.get('reason', response.text),

@@ -2,7 +2,7 @@ import logging
 
 from app.common.errors import NotFoundError
 
-from .db_connection import CouchDBError, get_db_connection
+from .db_connection import CouchDBNotFound, get_db_connection
 from app.config import DEFAULT_LOGGER
 
 
@@ -24,7 +24,7 @@ def get_sailkapena_by_league_year(league, year, category) -> dict:
     with get_db_connection() as database:
         try:
             doc = database.get(key)
-        except CouchDBError:
+        except CouchDBNotFound:
             raise NotFoundError(f"Sailkapena {key} not found")
         result = {
             'total': 1,
@@ -75,7 +75,7 @@ def get_sailkapena_by_id(id: str) -> dict:
         try:
             doc = database.get(id)
             return doc
-        except CouchDBError:
+        except CouchDBNotFound:
             raise NotFoundError(f"Sailkapena {id} not found")
 
 
@@ -164,5 +164,5 @@ def delete_sailkapena_from_db(sailkapena_id):
         try:
             doc = database.get(sailkapena_id)
             database.delete(sailkapena_id, rev=doc["_rev"])
-        except CouchDBError:
+        except CouchDBNotFound:
             logger.info(f"Sailkapenak document with id {sailkapena_id} not found")

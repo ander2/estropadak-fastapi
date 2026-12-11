@@ -111,3 +111,137 @@ def test_cumulative_stats_without_year(monkeypatch):
         {"label": 2022, "x": 0, "value": 3},
         {"label": 2022, "x": 1, "value": 7},
     ]}]}
+
+
+# --- Database errors reach the client with a useful status --------------------------
+
+import asyncio
+import contextlib
+from datetime import datetime
+
+import httpx
+
+import app.common.auth as auth_module
+import app.main as main_module
+from app.dao import emaitzak as emaitzak_dao
+from app.dao import years as years_dao
+from app.dao.db_connection import CouchDBError, CouchDBNotFound
+from app.logic import estropadak as estropadak_logic
+
+
+def broken_db(monkeypatch, module, error):
+    class DB:
+        def __getattr__(self, name):
+            def fail(*args, **kwargs):
+                raise error
+            return fail
+
+    @contextlib.contextmanager
+    def connection():
+        yield DB()
+
+    monkeypatch.setattr(module, "get_db_connection", connection)
+
+
+def test_db_auth_failure_is_502_not_404(monkeypatch):
+    broken_db(monkeypatch, emaitzak_dao, CouchDBError(401, "unauthorized", "Name or password is incorrect."))
+    rv = client.get("/emaitzak/some-id")
+    assert rv.status_code == 502
+    assert rv.json() == {"detail": "Database error"}
+
+
+def test_put_missing_emaitza_is_404(monkeypatch):
+    broken_db(monkeypatch, emaitzak_dao, CouchDBNotFound(404, "not_found", "missing"))
+    rv = client.put("/emaitzak/missing-id", headers=auth_header(), json={
+        "estropada_data": "2023-07-01T17:00:00", "estropada_id": "e1", "estropada_izena": "Test",
+        "kalea": 1, "liga": "ACT", "talde_izen_normalizatua": "Orio", "talde_izena": "Orio",
+        "tanda_postua": 1, "tanda": 1})
+    assert rv.status_code == 404
+
+
+ESTROPADA = {"izena": "Test Bandera", "data": "2023-07-01T17:00:00", "liga": "ACT"}
+
+
+def test_post_existing_estropada_is_409(monkeypatch):
+    def conflict(estropada):
+        raise CouchDBError(409, "conflict", "Document update conflict.")
+
+    monkeypatch.setattr(estropadak_logic.estropadak, "insert_estropada_into_db", conflict)
+    rv = client.post("/estropadak", headers=auth_header(), json=ESTROPADA)
+    assert rv.status_code == 409
+
+
+def test_post_estropada_not_created_is_406(monkeypatch):
+    async def not_created(estropada):
+        return None
+
+    monkeypatch.setattr(estropadak_logic.EstropadakLogic, "create_estropada", not_created)
+    rv = client.post("/estropadak", headers=auth_header(), json=ESTROPADA)
+    assert rv.status_code == 406
+
+
+def test_active_year_db_error_is_502(monkeypatch):
+    broken_db(monkeypatch, years_dao, CouchDBError(500, "internal", "boom"))
+    rv = client.get("/active_year")
+    assert rv.status_code == 502
+
+
+# --- GET /sailkapenak parameters --------------------------------------------------------
+
+@pytest.mark.parametrize("params", [{}, {"year": 2020}, {"league": "ACT", "year": datetime.now().year + 1}])
+def test_sailkapenak_bad_params_is_400(params):
+    rv = client.get("/sailkapenak", params=params)
+    assert rv.status_code == 400
+
+
+# --- /auth ---------------------------------------------------------------------------------
+
+def stub_credentials(monkeypatch, result):
+    async def check(username, password):
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(main_module, "check_couchdb_credentials", check)
+
+
+def test_auth_with_valid_credentials_returns_working_token(monkeypatch, deleted):
+    stub_credentials(monkeypatch, True)
+    rv = client.post("/auth", json={"username": "u", "password": "p"})
+    assert rv.status_code == 200
+    token = rv.json()["access_token"]
+    rv = client.delete("/emaitzak/some-id", headers={"Authorization": f"Bearer {token}"})
+    assert rv.status_code == 204
+
+
+def test_auth_with_invalid_credentials_is_401(monkeypatch):
+    stub_credentials(monkeypatch, False)
+    rv = client.post("/auth", json={"username": "u", "password": "wrong"})
+    assert rv.status_code == 401
+
+
+def test_auth_when_db_unreachable_is_502(monkeypatch):
+    stub_credentials(monkeypatch, httpx.ConnectError("refused"))
+    rv = client.post("/auth", json={"username": "u", "password": "p"})
+    assert rv.status_code == 502
+
+
+@pytest.mark.parametrize("status, body, expected", [
+    (200, {"ok": True, "name": "u", "roles": []}, True),
+    (401, {"error": "unauthorized", "reason": "Name or password is incorrect."}, False),
+])
+def test_check_couchdb_credentials(monkeypatch, status, body, expected):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(status, json=body)
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(auth_module.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setitem(auth_module.config, "COUCHDB", "http://couch.test:5984/")
+
+    assert asyncio.run(auth_module.check_couchdb_credentials("u", "p")) is expected
+    assert str(seen[0].url) == "http://couch.test:5984/_session"
+    assert seen[0].content == b"name=u&password=p"

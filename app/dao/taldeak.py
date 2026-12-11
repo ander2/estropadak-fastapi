@@ -2,7 +2,8 @@ import textdistance
 import logging
 
 from app.config import DEFAULT_LOGGER
-from .db_connection import CouchDBError, get_db_connection
+from .db_connection import CouchDBNotFound, get_db_connection
+from .sailkapenak import get_rank_key
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
@@ -15,21 +16,18 @@ def get_taldeak(league: str, year: str | None = None, category: str | None = Non
         try:
             all_teams = database.get('talde_izenak2')
             if year is not None:
-                key = f'rank_{league}_{year}'
-                if category:
-                    key = f'rank_{league}_{year}_{category.lower()}'
-                resume = database.get(key)
+                resume = database.get(get_rank_key(league, year, category))
                 for taldea in resume['stats'].keys():
                     try:
                         short = all_teams[taldea.title()].get('acronym')
                     except KeyError:
-                        s = 0
-                        for k in all_teams.keys():
-                            simmilarity = textdistance.hamming.similarity(k, taldea.capitalize())
-                            if simmilarity > s:
-                                s = simmilarity
-                                team = k
-                        short = all_teams[team].get('acronym') + taldea[-2]
+                        # Not a known name (e.g. a second boat): borrow the closest team's acronym.
+                        team_names = [k for k in all_teams if not k.startswith('_')]
+                        team = max(team_names,
+                                   key=lambda k: textdistance.hamming.similarity(k, taldea.capitalize()),
+                                   default=None)
+                        acronym = all_teams[team].get('acronym') if team else None
+                        short = (acronym or '') + taldea[-2]
                     taldeak.append({
                         "name": taldea,
                         "alt_names": all_teams.get(taldea, {}).get('alt_names', [taldea]),
@@ -41,10 +39,10 @@ def get_taldeak(league: str, year: str | None = None, category: str | None = Non
                 for taldea in resume['taldeak']:
                     taldeak.append({
                         "name": taldea,
-                        "alt_names": all_teams[taldea].get('alt_names'),
-                        "short": all_teams[taldea].get('acronym')
+                        "alt_names": all_teams.get(taldea, {}).get('alt_names', [taldea]),
+                        "short": all_teams.get(taldea, {}).get('acronym')
                     })
-        except CouchDBError as e:
+        except CouchDBNotFound as e:
             logger.error(f"Taldeak document for league {league}, year {year} and category {category} not found: {e}")
         return taldeak
 

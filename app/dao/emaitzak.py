@@ -1,6 +1,6 @@
 import logging
 
-from ..dao.db_connection import CouchDBError, get_db_connection
+from ..dao.db_connection import CouchDBNotFound, get_db_connection
 from ..models.emaitzak import Emaitza
 from app.common.errors import NotFoundError
 from app.config import DEFAULT_LOGGER
@@ -12,7 +12,7 @@ def get_emaitza_by_id(id) -> Emaitza:
     with get_db_connection() as database:
         try:
             emaitza = database.get(id)
-        except CouchDBError:
+        except CouchDBNotFound:
             msg = f"Emaitza document with id {id} not found"
             logging.info(msg)
             raise NotFoundError(msg)
@@ -66,7 +66,7 @@ def delete_emaitza_from_db(emaitza_id) -> bool:
             if document:
                 database.delete(emaitza_id, rev=document["_rev"])
                 return True
-        except CouchDBError:
+        except CouchDBNotFound:
             logger.error(f'Emaitza document with id {emaitza_id} not found on deletion')
             return True
     return False

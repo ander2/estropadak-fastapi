@@ -7,6 +7,7 @@ from app.common.errors import NotFoundError
 from app.common.auth import Credentials
 from fastapi import APIRouter, HTTPException, status, Query
 from app.models.estropadak import EstropadaTypeEnum
+from app.dao.db_connection import CouchDBError
 from app.models.sailkapenak import Sailkapena, SailkapenakList
 from ..logic.sailkapenak import (
     create_sailkapena,
@@ -21,7 +22,6 @@ from ..dao.sailkapenak import (
 )
 
 MIN_YEAR = 2003
-CURRENT_YEAR = datetime.now().year
 router = APIRouter(
     prefix="/sailkapenak",
     tags=["sailkapenak"],
@@ -32,15 +32,19 @@ router = APIRouter(
 @router.get("", response_model=SailkapenakList)
 async def get_sailkapenak(
     league: EstropadaTypeEnum | None = None,
-    year: int | None = Query(None, ge=MIN_YEAR, le=CURRENT_YEAR),
+    year: int | None = Query(None, ge=MIN_YEAR),
     teams: Annotated[list[str] | None, Query()] = None,
     category=None
 ) -> SailkapenakList:
+    if not league:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You need to provide a league")
+    current_year = datetime.now().year
+    if year and year > current_year:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"year must be {current_year} or earlier")
     stats = None
     if not year:
         stats = await asyncio.to_thread(get_sailkapena_by_league, league.value)
-    elif not league:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You need to provide a league with a year")
     else:
         try:
             stats = await asyncio.to_thread(get_sailkapena_by_league_year, league, year, category)
@@ -108,6 +112,8 @@ async def post_sailkapenak(
             return res
         else:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
+    except (CouchDBError, HTTPException):
+        raise
     except Exception:
         logging.info("Error", exc_info=1)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)

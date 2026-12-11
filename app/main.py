@@ -1,15 +1,16 @@
-import http.client
-import json
+import asyncio
 import logging
-import urllib
 from contextlib import asynccontextmanager
+
+import httpx
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.common.auth import access_security
-from app.config import check_required_settings, config, DEFAULT_LOGGER
+from app.common.auth import access_security, check_couchdb_credentials
+from app.config import check_required_settings, DEFAULT_LOGGER
+from app.dao.db_connection import CouchDBError
 from .models.login import Login
 from .routes.estatistikak import router as estatistikak_router
 from .routes.estropadak import router as estropadak_router
@@ -47,6 +48,15 @@ async def validation_exception_handler(request, exc):
     )
 
 
+@api.exception_handler(CouchDBError)
+async def couchdb_exception_handler(request, exc: CouchDBError):
+    """Database errors no endpoint handled: pass on 404 and 409, report anything else as 502."""
+    if exc.status_code in (status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.reason})
+    logger.error("CouchDB error on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": "Database error"})
+
+
 @api.get("/")
 async def root():
     return {"message": "estropadak API"}
@@ -54,34 +64,17 @@ async def root():
 
 @api.post("/auth")
 async def auth(login: Login):
-    params = urllib.parse.urlencode({
-        "username": login.username,
-        "password": login.password
-    })
-    headers = {
-        "Content-type": "application/x-www-form-urlencoded",
-        "Accept": "text/plain"
-    }
-    host = config['COUCHDB_HOST']
-    port = int(config['COUCHDB_PORT'])
-    conn = http.client.HTTPConnection(host, port)
-    conn.request("POST", "/_session", params, headers)
-    response = conn.getresponse()
-    if response.status == 200:
-        res = json.loads(response.read())
-        if 'error' in res:
-            return {}
-        else:
-            subject = {"username": login.username, "role": "user"}
-            access_token = access_security.create_access_token(subject=subject)
-            return {"access_token": access_token}
-    else:
+    try:
+        valid = await check_couchdb_credentials(login.username, login.password)
+    except httpx.HTTPError as e:
+        logger.error("Cannot reach CouchDB to check credentials: %s", e)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Cannot reach the database")
+    if not valid:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    subject = {"username": login.username, "role": "user"}
+    return {"access_token": access_security.create_access_token(subject=subject)}
+
 
 @api.get('/active_year')
 async def active_year_get() -> int:
-    try:
-        return get_active_year()
-    except Exception as e:
-        logger.error(f"Cannot retrieve active year:{e}")
-        raise RuntimeError(e)
+    return await asyncio.to_thread(get_active_year)

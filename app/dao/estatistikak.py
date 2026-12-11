@@ -1,6 +1,6 @@
 import logging
 
-from .db_connection import CouchDBError, get_db_connection
+from .db_connection import CouchDBNotFound, get_db_connection
 from .sailkapenak import get_rank_key
 from app.config import DEFAULT_LOGGER
 
@@ -13,7 +13,7 @@ def get_sailkapena_by_league_year(league, year, category):
         try:
             logging.info(f'Getting {key}')
             doc = database.get(key)
-        except CouchDBError:
+        except CouchDBNotFound:
             logger.info(f'Sailkapena document not found for id {key}')
             return None
         return doc
@@ -42,6 +42,6 @@ def get_sailkapenak_by_league(league):
             for rank in ranks['rows']:
                 result.append(rank['doc'])
             return result
-        except CouchDBError:
+        except CouchDBNotFound:
             logger.info(f'Sailkapena document not found for id {key}')
-            return {'error': 'Estropadak not found'}, 404
+            return []

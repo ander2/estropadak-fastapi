@@ -11,7 +11,8 @@ from app.dao import emaitzak as emaitzak_dao
 from app.dao import estatistikak as estatistikak_dao
 from app.dao import estropadak as estropadak_dao
 from app.dao import sailkapenak as sailkapenak_dao
-from app.dao.db_connection import CouchDBError
+from app.dao import taldeak as taldeak_dao
+from app.dao.db_connection import CouchDBError, CouchDBNotFound
 from app.logic import emaitzak as emaitzak_logic
 from app.logic import estropadak as estropadak_logic
 from app.logic.estropadak import EstropadakLogic
@@ -23,15 +24,18 @@ from app.models.estropadak import Estropada
 class FakeDB:
     """Just enough of app.dao.db_connection.CouchDB for these tests."""
 
-    def __init__(self, docs=None):
+    def __init__(self, docs=None, error=None):
         self.docs = {d['_id']: d for d in (docs or [])}
+        self.error = error  # raise this from every call, to simulate a server problem
         self.requested = []
         self.saved = {}
 
     def get(self, doc_id):
         self.requested.append(doc_id)
+        if self.error:
+            raise self.error
         if doc_id not in self.docs:
-            raise CouchDBError(404, 'not_found', 'missing')
+            raise CouchDBNotFound(404, 'not_found', 'missing')
         return copy.deepcopy(self.docs[doc_id])
 
     def put(self, doc_id, doc, rev=None):
@@ -49,8 +53,8 @@ class FakeDB:
 
 @pytest.fixture()
 def fake_db(monkeypatch):
-    def install(*modules, docs=None):
-        db = FakeDB(docs)
+    def install(*modules, docs=None, error=None):
+        db = FakeDB(docs, error)
 
         @contextlib.contextmanager
         def connection():
@@ -168,3 +172,48 @@ def test_get_emaitzak_counts_past_25_and_pages(fake_db):
 
     assert total == 60
     assert [d['_id'] for d in page] == [f'r{i:02}' for i in range(20, 40)]
+
+
+# --- Only a CouchDB 404 means "not found" -----------------------------------------
+
+def test_db_errors_other_than_404_are_not_reported_as_not_found(fake_db):
+    fake_db(emaitzak_dao, estropadak_dao, error=CouchDBError(401, 'unauthorized', 'Name or password is incorrect.'))
+    with pytest.raises(CouchDBError) as raised:
+        emaitzak_dao.get_emaitza_by_id('r1')
+    assert raised.value.status_code == 401
+    with pytest.raises(CouchDBError):
+        estropadak_dao.delete_estropada_from_db('e1')
+
+
+def test_missing_documents_are_still_not_found(fake_db):
+    fake_db(emaitzak_dao, estatistikak_dao)
+    with pytest.raises(NotFoundError):
+        emaitzak_dao.get_emaitza_by_id('missing')
+    assert emaitzak_dao.delete_emaitza_from_db('missing') is True
+    assert estatistikak_dao.get_sailkapena_by_league_year('ACT', 2023, None) is None
+
+
+# --- get_taldeak with names it does not know ----------------------------------------
+
+TEAM_NAMES = {'_id': 'talde_izenak2', '_rev': '1-x',
+              'Orio': {'acronym': 'ORI', 'alt_names': ['Orio', 'ORIO']}}
+
+
+def test_get_taldeak_with_unknown_team_in_rank(fake_db):
+    fake_db(taldeak_dao, docs=[TEAM_NAMES, {'_id': 'rank_ACT_2023', 'stats': {'Orio': {}, 'Orio B': {}}}])
+    teams = taldeak_dao.get_taldeak('ACT', 2023)
+    assert [t['name'] for t in teams] == ['Orio', 'Orio B']
+    assert teams[0]['short'] == 'ORI'
+    assert teams[1]['short'].startswith('ORI')
+
+
+def test_get_taldeak_with_unknown_team_in_league_list(fake_db):
+    fake_db(taldeak_dao, docs=[TEAM_NAMES, {'_id': 'taldeak_act', 'taldeak': ['Orio', 'Newcomer']}])
+    teams = taldeak_dao.get_taldeak('ACT')
+    assert teams[1] == {'name': 'Newcomer', 'alt_names': ['Newcomer'], 'short': None}
+
+
+def test_get_taldeak_uses_category_rank(fake_db):
+    db = fake_db(taldeak_dao, docs=[TEAM_NAMES, {'_id': 'rank_GBL_2023_senior_gizonak', 'stats': {'Orio': {}}}])
+    assert len(taldeak_dao.get_taldeak('GBL', 2023, 'Senior Gizonak')) == 1
+    assert 'rank_GBL_2023_senior_gizonak' in db.requested

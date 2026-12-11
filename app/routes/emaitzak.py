@@ -9,6 +9,7 @@ from app.config import PAGE_SIZE
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..dao import emaitzak
+from ..dao.db_connection import CouchDBError
 from ..logic.emaitzak import EmaitzakLogic
 from ..models.emaitzak import Emaitza, EmaitzakList
 
@@ -29,6 +30,8 @@ async def get_emaitzak(criteria: str, page: int = Query(0, ge=0), count: int = Q
     try:
         docs, total = await asyncio.to_thread(emaitzak.get_emaitzak, criteria, page, count)
         return {"docs": docs, "total": total}
+    except (CouchDBError, HTTPException):
+        raise
     except Exception:
         logging.info("Error", exc_info=1)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estropadak not found")

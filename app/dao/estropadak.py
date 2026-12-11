@@ -3,7 +3,7 @@ import logging
 from app.common.errors import NotFoundError
 from app.models.estropada_type import EstropadaTypeEnum
 
-from .db_connection import CouchDBError, get_db_connection
+from .db_connection import CouchDBNotFound, get_db_connection
 from ..models.estropadak import Estropada, EstropadakList
 from app.config import DEFAULT_LOGGER, PAGE_SIZE
 
@@ -17,7 +17,7 @@ def get_estropada_by_id(id) -> Estropada:
             estropada['data'] = estropada['data'].replace(' ', 'T')
             if estropada['liga'] == 'euskotren':
                 estropada['liga'] = estropada['liga'].upper()
-        except CouchDBError:
+        except CouchDBNotFound:
             msg = f"Estropada document with id {id} not found"
             logging.info(msg)
             raise NotFoundError(msg)
@@ -167,5 +167,5 @@ def delete_estropada_from_db(estropada_id) -> None:
             document = database.get(estropada_id)
             if document:
                 database.delete(estropada_id, rev=document["_rev"])
-        except CouchDBError:
+        except CouchDBNotFound:
             logging.info(f"Deleting document with id {estropada_id} was not found")
