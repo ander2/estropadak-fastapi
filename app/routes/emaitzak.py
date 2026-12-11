@@ -6,7 +6,7 @@ from json.decoder import JSONDecodeError
 from app.common.errors import NotFoundError
 from app.common.auth import Credentials
 from app.config import PAGE_SIZE
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from ..dao import emaitzak
 from ..logic.emaitzak import EmaitzakLogic
@@ -19,10 +19,12 @@ router = APIRouter(
 )
 
 @router.get("", response_model=EmaitzakList)
-async def get_emaitzak(criteria: str = '', page: int = 0, count: int = PAGE_SIZE) -> EmaitzakList:
+async def get_emaitzak(criteria: str, page: int = Query(0, ge=0), count: int = Query(PAGE_SIZE, ge=1)) -> EmaitzakList:
     try:
         criteria = json.loads(criteria)
     except JSONDecodeError:
+        criteria = None
+    if not isinstance(criteria, dict):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad criteria, please check the query")
     try:
         docs, total = await asyncio.to_thread(emaitzak.get_emaitzak, criteria, page, count)

@@ -148,21 +148,16 @@ def update_estropada_into_db(estropada_id: str, estropada: Estropada):
         doc = database.get(estropada_id)
         doc['izena'] = estropada.izena
         doc['data'] = estropada.data.isoformat()
-        doc['liga'] = estropada.liga
-        if doc['liga'] == 'EUSKOTREN':
-            estropada['liga'] = estropada.liga.lower()
+        doc['liga'] = 'euskotren' if estropada.liga == 'EUSKOTREN' else estropada.liga
         doc['lekua'] = estropada.lekua
         doc['sailkapena'] = [sailk.model_dump() for sailk in estropada.sailkapena]
-        if hasattr(estropada, 'bi_jardunaldiko_bandera'):
-            doc['bi_jardunaldiko_bandera'] = estropada.bi_jardunaldiko_bandera
-        if hasattr(estropada, 'related_estropada'):
-            doc['related_estropada'] = estropada.related_estropada
-        if hasattr(estropada, 'jardunaldia'):
-            doc['jardunaldia'] = estropada.jardunaldia
-        if hasattr(estropada, 'kategoriak'):
-            doc['kategoriak'] = estropada.kategoriak
-        if hasattr(estropada, 'urla'):
-            doc['urla'] = estropada.urla
+        doc['bi_jardunaldiko_bandera'] = estropada.bi_jardunaldiko_bandera
+        doc['related_estropada'] = estropada.related_estropada
+        doc['jardunaldia'] = estropada.jardunaldia
+        doc['kategoriak'] = estropada.kategoriak
+        doc['urla'] = estropada.urla
+        doc['puntuagarria'] = estropada.puntuagarria
+        doc['oharrak'] = estropada.oharrak
         database.put(estropada_id, doc)
 
 

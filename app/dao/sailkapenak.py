@@ -8,14 +8,20 @@ from app.config import DEFAULT_LOGGER
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
+CATEGORISED_LEAGUES = ('GBL', 'BBL', 'BTL', 'GTL')
+
+
+def get_rank_key(league: str, year: int, category: str | None) -> str:
+    """Id of a league's yearly rank document; categorised leagues have one per category."""
+    league = league.upper()
+    if league in CATEGORISED_LEAGUES and category:
+        return 'rank_{}_{}_{}'.format(league, year, category.replace(' ', '_').lower())
+    return 'rank_{}_{}'.format(league, year)
+
 
 def get_sailkapena_by_league_year(league, year, category) -> dict:
+    key = get_rank_key(league, year, category)
     with get_db_connection() as database:
-        if league in ['gbl', 'bbl', 'btl', 'gtl']:
-            _category = category.replace(' ', '_').lower()
-            key = 'rank_{}_{}_{}'.format(league.upper(), year, _category)
-        else:
-            key = 'rank_{}_{}'.format(league.upper(), year)
         try:
             doc = database.get(key)
         except CouchDBError:

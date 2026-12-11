@@ -19,22 +19,19 @@ def get_emaitza_by_id(id) -> Emaitza:
         return Emaitza(**emaitza)
 
 
+# _find returns only 25 documents unless told otherwise; this is "all of them".
+FIND_ALL_LIMIT = 1_000_000
+
+
 def get_emaitzak(criteria: dict, page: int, count: int) -> tuple[list[Emaitza], int]:
-    start = page * count
-    end = start + count
-    docs = []
-    total = 0
-    if 'liga' in criteria:
-        if criteria['liga'] == 'EUSKOTREN':
-            criteria['liga'] = criteria['liga'].lower()
+    if criteria.get('liga') == 'EUSKOTREN':
+        criteria['liga'] = 'euskotren'
     with get_db_connection() as database:
-        emaitzak = database.find(criteria)
-        try:
-            total = len(emaitzak['docs'])
-            docs = emaitzak['docs'][start:end]
-        except IndexError:
-            return {'error': 'Bad pagination'}, 400
-        return (docs, total,)
+        # Count every match (ids only), then fetch just the requested page.
+        matches = database.find(criteria, fields=['_id'], limit=FIND_ALL_LIMIT)
+        total = len(matches['docs'])
+        page_ = database.find(criteria, skip=page * count, limit=count)
+        return (page_['docs'], total,)
 
 
 def insert_emaitza_into_db(emaitza: Emaitza) -> bool:
@@ -49,7 +46,8 @@ def insert_emaitza_into_db(emaitza: Emaitza) -> bool:
 
 
 def update_emaitza_into_db(emaitza_id: str, emaitza: Emaitza) -> bool:
-    emaitza_ = emaitza.model_dump()
+    # id/rev are the document's own _id/_rev: keep them out of the body.
+    emaitza_ = emaitza.model_dump(exclude={'id', 'rev'})
     with get_db_connection() as database:
         document = database.get(emaitza_id)
         if document:

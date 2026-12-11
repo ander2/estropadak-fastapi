@@ -46,10 +46,11 @@ def get_culumative_stats(league, year, team, category):
             result = sorted(result, key=lambda x: x['values'][-1]['value'])
         except IndexError:
             pass
-        return {
-            'total': len(result),
-            'docs': result
-        }
+    return {
+        'total': len(result),
+        'docs': result
+    }
+
 
 def get_points_per_race(league: str, year: int, category: str):
     result = []

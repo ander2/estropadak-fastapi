@@ -1,17 +1,14 @@
 import logging
 
 from .db_connection import CouchDBError, get_db_connection
+from .sailkapenak import get_rank_key
 from app.config import DEFAULT_LOGGER
 
 logger = logging.getLogger(DEFAULT_LOGGER)
 
 
 def get_sailkapena_by_league_year(league, year, category):
-    if league in ['gbl', 'bbl', 'btl', 'gtl']:
-        _category = category.replace(' ', '_').lower()
-        key = 'rank_{}_{}_{}'.format(league.upper(), year, _category)
-    else:
-        key = 'rank_{}_{}'.format(league.upper(), year)
+    key = get_rank_key(league, year, category)
     with get_db_connection() as database:
         try:
             logging.info(f'Getting {key}')

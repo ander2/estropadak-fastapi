@@ -36,17 +36,18 @@ class EstropadakLogic():
         if estropada.liga == 'EUSKOTREN':
             estropada.liga = 'euskotren'
         for new_emaitza in estropada.sailkapena:
-            emaitza_id = get_emaitza_id(estropada, new_emaitza.talde_izena)
+            emaitza_id = await asyncio.to_thread(get_emaitza_id, estropada, new_emaitza.talde_izena)
+            emaitza = await create_emaitza(new_emaitza,
+                                           estropada_id,
+                                           estropada.izena,
+                                           estropada.data,
+                                           estropada.liga)
             try:
-                emaitza = emaitzak.get_emaitza_by_id(emaitza_id)
-                await EmaitzakLogic.update_emaitza(emaitza.id, emaitza)
+                await asyncio.to_thread(emaitzak.get_emaitza_by_id, emaitza_id)
             except NotFoundError:
-                emaitza = await create_emaitza(new_emaitza,
-                                               estropada_id,
-                                               estropada.izena,
-                                               estropada.data,
-                                               estropada.liga)
                 await EmaitzakLogic.create_emaitza(emaitza.model_dump())
+            else:
+                await EmaitzakLogic.update_emaitza(emaitza_id, emaitza)
         return await asyncio.to_thread(estropadak.update_estropada_into_db, estropada_id, estropada)
 
     @staticmethod

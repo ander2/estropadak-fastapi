@@ -72,3 +72,42 @@ def test_startup_with_settings(monkeypatch):
     monkeypatch.setitem(app.config.config, "DBPASS", "pw")
     with TestClient(api):
         pass
+
+
+# --- 6. GET /emaitzak criteria --------------------------------------------------
+
+@pytest.mark.parametrize("params", [{}, {"criteria": "not json"}, {"criteria": "5"}, {"criteria": "{}", "page": -1}])
+def test_get_emaitzak_rejects_bad_query(params):
+    rv = client.get("/emaitzak", params=params)
+    assert rv.status_code == 400
+
+
+# --- 7. /estatistikak -------------------------------------------------------------
+
+@pytest.mark.parametrize("params", [
+    {"stat": "points"},
+    {"stat": "points", "league": "ACT"},
+    {"stat": "rank", "team": "Orio"},
+    {"stat": "rank", "league": "ACT"},
+    {"stat": "ages", "team": "Orio"},
+    {"stat": "ages", "league": "ACT"},
+])
+def test_estatistikak_missing_params_is_400(params):
+    rv = client.get("/estatistikak", params=params)
+    assert rv.status_code == 400
+    assert "specify" in rv.json()["detail"]
+
+
+def test_cumulative_stats_without_year(monkeypatch):
+    from app.logic import estatistikak as estatistikak_logic
+
+    monkeypatch.setattr(estatistikak_logic.estatistikak, "get_sailkapenak_by_league", lambda league: [
+        {"_id": "rank_ACT_2022", "stats": {"Orio": {"cumulative": [3, 7]}}},
+        {"_id": "rank_ACT_2023", "stats": {"Kaiku": {"cumulative": [1]}}},
+    ])
+    rv = client.get("/estatistikak", params={"stat": "cumulative", "league": "ACT", "team": "Orio"})
+    assert rv.status_code == 200
+    assert rv.json() == {"total": 1, "docs": [{"key": "Orio", "values": [
+        {"label": 2022, "x": 0, "value": 3},
+        {"label": 2022, "x": 1, "value": 7},
+    ]}]}
