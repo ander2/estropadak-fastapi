@@ -15,23 +15,15 @@ router = APIRouter(
 
 
 @router.get('')
-async def get_all_years(historial: bool = False, year: int = 2010) -> list[Year]:
+async def get_all_years(historial: bool = False) -> list[Year]:
+    # `historial` is sent by the frontend's rowers page but has never filtered
+    # anything; it is accepted so those requests keep working.
     all_years = await asyncio.to_thread(years.get_years_from_db)
-    result = []
-    for k, v in all_years.items():
-        if k.upper() in EstropadaTypeEnum or k == 'euskotren':
-            if historial:
-                if year > 2009:
-                    result.append({
-                        'name': k.upper(),
-                        'years': v
-                    })
-            else:
-                result.append({
-                    'name': k.upper(),
-                    'years': v
-                })
-    return result
+    return [
+        {'name': k.upper(), 'years': v}
+        for k, v in all_years.items()
+        if k.upper() in EstropadaTypeEnum or k == 'euskotren'
+    ]
 
 
 @router.get('/{league}')

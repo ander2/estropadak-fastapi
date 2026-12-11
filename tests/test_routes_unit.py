@@ -245,3 +245,14 @@ def test_check_couchdb_credentials(monkeypatch, status, body, expected):
     assert asyncio.run(auth_module.check_couchdb_credentials("u", "p")) is expected
     assert str(seen[0].url) == "http://couch.test:5984/_session"
     assert seen[0].content == b"name=u&password=p"
+
+
+# --- GET /years ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("params", [{}, {"historial": "true"}, {"historial": "false"}])
+def test_get_all_years_ignores_historial(monkeypatch, params):
+    monkeypatch.setattr(years_dao, "get_years_from_db", lambda: {
+        "_id": "years", "_rev": "1-a", "act": [2023, 2024], "euskotren": [2024], "unknown": [2000]})
+    rv = client.get("/years", params=params)
+    assert rv.status_code == 200
+    assert rv.json() == [{"name": "ACT", "years": [2023, 2024]}, {"name": "EUSKOTREN", "years": [2024]}]
